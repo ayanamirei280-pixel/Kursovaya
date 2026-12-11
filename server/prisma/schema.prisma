@@ -1,0 +1,277 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum PlayerRole {
+  RIFLER
+  AWPER
+  IGL
+  COACH
+}
+
+enum TournamentStatus {
+  UPCOMING
+  LIVE
+  FINISHED
+}
+
+enum Tier {
+  MAJOR
+  PREMIER
+  ONLINE
+}
+
+enum StageFormat {
+  SWISS
+  SINGLE_ELIM
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  FINISHED
+}
+
+model User {
+  id            Int            @id @default(autoincrement())
+  email         String         @unique
+  username      String         @unique
+  passwordHash  String
+  role          Role           @default(USER)
+  avatarUrl     String?
+  createdAt     DateTime       @default(now())
+  predictions   Prediction[]
+  favorites     FavoriteTeam[]
+  news          News[]
+  refreshTokens RefreshToken[]
+}
+
+model RefreshToken {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  tokenHash String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Team {
+  id          Int              @id @default(autoincrement())
+  name        String           @unique
+  slug        String           @unique
+  tag         String
+  country     String?
+  logoUrl     String?
+  ranking     Int?
+  players     Player[]
+  tournaments TournamentTeam[]
+  matchesAs1  Match[]          @relation("team1")
+  matchesAs2  Match[]          @relation("team2")
+  wins        Match[]          @relation("winner")
+  picks       MatchMap[]
+  playerStats PlayerMapStats[]
+  bans        MapBan[]
+  predictions Prediction[]
+  fans        FavoriteTeam[]
+}
+
+model Player {
+  id         Int              @id @default(autoincrement())
+  nickname   String
+  realName   String?
+  country    String?
+  photoUrl   String?
+  birthDate  DateTime?
+  twitterUrl String?
+  twitchUrl  String?
+  role       PlayerRole       @default(RIFLER)
+  teamId     Int?
+  team       Team?            @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  stats      PlayerMapStats[]
+
+  @@index([teamId])
+}
+
+/// Карта, убранная командой на этапе выбора карт
+model MapBan {
+  id      Int    @id @default(autoincrement())
+  matchId Int
+  teamId  Int
+  mapName String
+  match   Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team    Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, mapName])
+}
+
+/// Показатели игрока на одной карте
+model PlayerMapStats {
+  id              Int      @id @default(autoincrement())
+  matchMapId      Int
+  playerId        Int
+  /// команда, за которую игрок играл эту карту (после трансфера не меняется)
+  teamId          Int
+  kills           Int
+  deaths          Int
+  assists         Int
+  headshots       Int      @default(0)
+  adr             Float
+  kast            Float
+  firstKills      Int      @default(0)
+  firstDeaths     Int      @default(0)
+  multiKillRounds Int      @default(0)
+  /// следующие четыре показателя необязательны: пусто — «не внесено»
+  tradeKills      Int?
+  clutchesWon     Int?
+  awpKills        Int?
+  utilityDamage   Int?
+  matchMap       MatchMap @relation(fields: [matchMapId], references: [id], onDelete: Cascade)
+  player          Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  team            Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([matchMapId, playerId])
+  @@index([playerId])
+}
+
+model Tournament {
+  id          Int              @id @default(autoincrement())
+  name        String
+  slug        String           @unique
+  description String           @default("")
+  organizer   String?
+  location    String?
+  prizePool   Int              @default(0)
+  startDate   DateTime
+  endDate     DateTime
+  status      TournamentStatus @default(UPCOMING)
+  tier        Tier             @default(ONLINE)
+  logoUrl     String?
+  bannerUrl   String?
+  streamUrl   String?
+  teams       TournamentTeam[]
+  stages      Stage[]
+  news        News[]
+
+  @@index([status, startDate])
+}
+
+model TournamentTeam {
+  tournamentId Int
+  teamId       Int
+  seed         Int?
+  placement    Int?
+  /// конец общей позиции: «5–8 место» — placement 5, placementTo 8
+  placementTo  Int?
+  prize        Int?
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  team         Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([tournamentId, teamId])
+}
+
+model Stage {
+  id           Int         @id @default(autoincrement())
+  tournamentId Int
+  name         String
+  order        Int         @default(1)
+  format       StageFormat
+  bestOf       Int         @default(3)
+  tournament   Tournament  @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  matches      Match[]
+
+  @@index([tournamentId])
+}
+
+model Match {
+  id              Int          @id @default(autoincrement())
+  stageId         Int
+  round           Int          @default(1)
+  bracketPosition Int          @default(0)
+  team1Id         Int?
+  team2Id         Int?
+  score1          Int          @default(0)
+  score2          Int          @default(0)
+  bestOf          Int          @default(3)
+  scheduledAt     DateTime
+  status          MatchStatus  @default(SCHEDULED)
+  winnerId        Int?
+  nextMatchId     Int?
+  nextMatchSlot   Int?
+  stage           Stage        @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  team1           Team?        @relation("team1", fields: [team1Id], references: [id], onDelete: SetNull)
+  team2           Team?        @relation("team2", fields: [team2Id], references: [id], onDelete: SetNull)
+  winner          Team?        @relation("winner", fields: [winnerId], references: [id], onDelete: SetNull)
+  nextMatch       Match?       @relation("bracket", fields: [nextMatchId], references: [id], onDelete: SetNull)
+  previousMatches Match[]      @relation("bracket")
+  maps            MatchMap[]
+  bans            MapBan[]
+  predictions     Prediction[]
+
+  @@index([stageId, round])
+  @@index([scheduledAt])
+}
+
+model MatchMap {
+  id         Int    @id @default(autoincrement())
+  matchId    Int
+  order      Int
+  mapName    String
+  score1     Int
+  score2     Int
+  pickedById Int?
+  match      Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  pickedBy   Team?  @relation(fields: [pickedById], references: [id], onDelete: SetNull)
+  stats      PlayerMapStats[]
+
+  @@unique([matchId, order])
+}
+
+model Prediction {
+  id                Int      @id @default(autoincrement())
+  userId            Int
+  matchId           Int
+  predictedWinnerId Int
+  isCorrect         Boolean?
+  createdAt         DateTime @default(now())
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match             Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  predictedWinner   Team     @relation(fields: [predictedWinnerId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, matchId])
+  @@index([matchId])
+}
+
+model FavoriteTeam {
+  userId Int
+  teamId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team   Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([userId, teamId])
+}
+
+model News {
+  id           Int         @id @default(autoincrement())
+  title        String
+  slug         String      @unique
+  excerpt      String      @default("")
+  content      String
+  coverUrl     String?
+  category     String      @default("Новости")
+  tournamentId Int?
+  authorId     Int?
+  publishedAt  DateTime    @default(now())
+  tournament   Tournament? @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
+  author       User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([publishedAt])
+}

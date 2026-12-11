@@ -1,0 +1,18 @@
+:root {
+  --bg: #0b0f17;
+  --surface: #141a26;
+  --raised: #1c2433;
+  --border: #27314a;
+  --text: #eef2f9;
+  --muted: #8d99b3;
+  --accent: #ff5a1f;
+  --accent-text: #150a05;
+  --link: #2bd9fe;
+  --live: #2bd9fe;
+  --win: #22c55e;
+  --loss: #ef4444;
+  --radius: 12px;
+  --font-display: 'Unbounded', 'Segoe UI', sans-serif;
+  --font-body: 'Inter', 'Segoe UI', sans-serif;
+  color-scheme: dark;
+}

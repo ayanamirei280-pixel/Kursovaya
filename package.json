@@ -1,0 +1,22 @@
+{
+  "name": "fragline",
+  "private": true,
+  "workspaces": ["server", "client"],
+  "scripts": {
+    "setup": "node scripts/setup-env.mjs",
+    "db:init": "node scripts/db.mjs init",
+    "db:start": "node scripts/db.mjs start",
+    "db:stop": "node scripts/db.mjs stop",
+    "db:status": "node scripts/db.mjs status",
+    "predev": "node scripts/db.mjs start --if-exists",
+    "dev": "concurrently -k -n api,web -c yellow,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
+    "db:migrate": "npm run db:migrate -w server",
+    "db:seed": "npm run db:seed -w server",
+    "db:demo-stats": "npm run db:demo-stats -w server",
+    "test": "npm run test -w server",
+    "build": "npm run build -w server && npm run build -w client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
